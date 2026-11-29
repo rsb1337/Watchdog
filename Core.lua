@@ -4,7 +4,7 @@
 local ADDON, WD = ...
 local function GetItemInfo(...) local f = _G.GetItemInfo or (C_Item and C_Item.GetItemInfo); if f then return f(...) end end
 local L = WD.L
-WD.version = "2.0.0"
+WD.version = "2.0.1"
 WD.debug = false
 WD.failed = {}
 WD.stats = { mobKills = 0, pvpKills = 0, pvpDeaths = 0, xpMsgs = 0, slainMsgs = 0, honorMsgs = 0, drops = 0, moneyMsgs = 0 }
@@ -1162,6 +1162,23 @@ local function IsCrafting()
     return (a and a.IsShown and a:IsShown() == true) or (b and b.IsShown and b:IsShown() == true) or false
 end
 
+-- Dentro de dungeons o cliente devolve alguns estados como valor secreto: testar isso num "if" gera erro bloqueado.
+-- Flag() le com seguranca (secreto = falso).
+local function Flag(fn, ...)
+    if not fn then return false end
+    local ok, v = pcall(fn, ...)
+    if not ok or (issecret and issecret(v)) then return false end
+    return v == true or v == 1
+end
+
+-- Igual ao Flag, mas devolve nil quando o valor e secreto (desconhecido) em vez de falso.
+local function Tri(fn, ...)
+    if not fn then return nil end
+    local ok, v = pcall(fn, ...)
+    if not ok or (issecret and issecret(v)) then return nil end
+    return v == true or v == 1
+end
+
 local function ActivityTick()
     local s = WatchdogCharDB and WatchdogCharDB.session
     if not s then return end
@@ -1172,11 +1189,11 @@ local function ActivityTick()
     if dt <= 0 then return end
     if dt > 10 then dt = 2 end -- travada/loading: nao conta o buraco
     local cat
-    if UnitOnTaxi and UnitOnTaxi("player") then cat = "flight"
-    elseif UnitIsAFK and UnitIsAFK("player") then cat = "afk"
-    elseif UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then cat = "dead"
+    if Flag(UnitOnTaxi, "player") then cat = "flight"
+    elseif Flag(UnitIsAFK, "player") then cat = "afk"
+    elseif Flag(UnitIsDeadOrGhost, "player") then cat = "dead"
     elseif IsCrafting() then cat = "craft"
-    elseif (UnitAffectingCombat and UnitAffectingCombat("player")) or now - lastActivity < 45 then cat = "grind"
+    elseif Flag(UnitAffectingCombat, "player") or (InCombatLockdown and InCombatLockdown()) or now - lastActivity < 45 then cat = "grind"
     else cat = "other" end
     s.t[cat] = (s.t[cat] or 0) + dt
 end
@@ -1318,7 +1335,7 @@ end
 
 local function SlainIsPlayer(name)
     local n = Clean(UnitName("target"))
-    return UnitExists("target") and n == name and UnitIsPlayer("target")
+    return Flag(UnitExists, "target") and n == name and Flag(UnitIsPlayer, "target")
 end
 
 -- "You have slain Wolf!"
@@ -1385,12 +1402,12 @@ end
 -- jogador inimigo em combate que tem VOCE como alvo (nameplates, alvo, mouseover).
 local function ScanPvPThreat()
     local function check(u)
-        if not u or not UnitExists(u) or not UnitIsPlayer(u) then return end
-        if UnitIsUnit(u, "player") then return end
-        if not UnitCanAttack("player", u) then return end
-        if UnitIsDeadOrGhost(u) then return end
+        if not u or not Flag(UnitExists, u) or not Flag(UnitIsPlayer, u) then return end
+        if Flag(UnitIsUnit, u, "player") then return end
+        if not Flag(UnitCanAttack, "player", u) then return end
+        if Flag(UnitIsDeadOrGhost, u) then return end
         local tgt = u .. "target"
-        if UnitExists(tgt) and UnitIsUnit(tgt, "player") and UnitAffectingCombat(u) then
+        if Flag(UnitExists, tgt) and Flag(UnitIsUnit, tgt, "player") and Flag(UnitAffectingCombat, u) then
             MarkPvPHit(Clean(UnitName(u)))
         elseif u == "target" and UnitAffectingCombat("player") and UnitAffectingCombat(u) then
             MarkPvPHit(Clean(UnitName(u)))
@@ -1422,7 +1439,7 @@ end
 ---------------------------------------------------------------------------
 -- Aprende o nome de corpos de mobs que vemos (alvo / mouseover).
 local function RememberCorpse(unit)
-    if not UnitExists(unit) or not UnitIsDead(unit) or UnitIsPlayer(unit) then return end
+    if not Flag(UnitExists, unit) or not Flag(UnitIsDead, unit) or Flag(UnitIsPlayer, unit) then return end
     local guid, name = Clean(UnitGUID(unit)), Clean(UnitName(unit))
     if type(guid) == "string" and type(name) == "string" then corpseName[guid] = { name = name, t = GetTime() } end
 end
@@ -1687,10 +1704,16 @@ end
 -- Chave completa = "Nome-Sobrenome" (mesmo formato do Spy).
 function WD:UnitNames(unit)
     local short, sur = UnitName(unit)
+    if issecret and issecret(short) then
+        -- nome oculto pelo cliente (dungeon/combate): conta e relê quando sair do combate
+        WD.stats.secretNames = (WD.stats.secretNames or 0) + 1
+        WD._rescan = true
+        return nil
+    end
     short, sur = Clean(short), Clean(sur)
     if type(short) ~= "string" or short == "" then return nil end
     local full = short
-    if UnitIsPlayer and UnitIsPlayer(unit) and type(sur) == "string" and sur ~= "" then
+    if Tri(UnitIsPlayer, unit) == true and type(sur) == "string" and sur ~= "" then
         full = short .. "-" .. sur
     end
     return short, full
@@ -1721,7 +1744,7 @@ function WD:IsUnitWatched(unit)
     local ok, res = pcall(function()
         local name, full = WD:UnitNames(unit)
         if not name then return nil end
-        local kind = UnitIsPlayer(unit) and "pvp" or "pve"
+        local kind = (Tri(UnitIsPlayer, unit) == true) and "pvp" or "pve"
         if WD:IsWatched(name, kind) or (full ~= name and WD:IsWatched(full, kind)) then return kind end
         return nil
     end)
@@ -1848,12 +1871,12 @@ end
 local SEEN_MAX = 15
 function WD:RememberSeen(unit)
     pcall(function()
-        if not unit or not UnitExists(unit) or UnitIsUnit(unit, "player") then return end
-        if not UnitCanAttack("player", unit) then return end
+        if not unit or Tri(UnitExists, unit) == false or Tri(UnitIsUnit, unit, "player") == true then return end
+        if Tri(UnitCanAttack, "player", unit) == false then return end
         local short, full = WD:UnitNames(unit)
         if not short then return end
-        local kind = UnitIsPlayer(unit) and "pvp" or "pve"
-        if kind == "pve" and UnitPlayerControlled and UnitPlayerControlled(unit) then return end
+        local kind = (Tri(UnitIsPlayer, unit) == true) and "pvp" or "pve"
+        if kind == "pve" and Tri(UnitPlayerControlled, unit) == true then return end
         local name = (kind == "pvp") and full or short      -- PvP guarda "Nome-Reino" quando e de outro reino
         WatchdogDB.seen = WatchdogDB.seen or {}
         local l = WatchdogDB.seen[kind]
@@ -1867,6 +1890,21 @@ function WD:RememberSeen(unit)
     end)
 end
 
+-- Relê os nomes das plaquinhas e do alvo (usado ao sair do combate, quando os nomes voltam a ser legiveis).
+function WD:RescanSeen()
+    if C_NamePlate and C_NamePlate.GetNamePlates then
+        local ok, list = pcall(C_NamePlate.GetNamePlates)
+        if ok and type(list) == "table" then
+            for _, np in ipairs(list) do
+                local unit = Clean(np.namePlateUnitToken)
+                if type(unit) == "string" then WD:RememberSeen(unit) end
+            end
+        end
+    end
+    WD:RememberSeen("target")
+    if WD.RefreshNameplates then pcall(WD.RefreshNameplates, WD) end
+end
+
 function WD:SeenList(kind)
     local l = WatchdogDB.seen and WatchdogDB.seen[kind == "pvp" and "pvp" or "pve"]
     return l or {}
@@ -1876,7 +1914,7 @@ end
 -- Mob raro
 ---------------------------------------------------------------------------
 local function CheckRare(unit)
-    if not unit or not UnitExists(unit) or UnitIsPlayer(unit) or UnitIsDead(unit) then return end
+    if not unit or not Flag(UnitExists, unit) or Flag(UnitIsPlayer, unit) or Flag(UnitIsDead, unit) then return end
     local cls = UnitClassification and UnitClassification(unit)
     if cls ~= "rare" and cls ~= "rareelite" then return end
     local guid, name = Clean(UnitGUID(unit)), Clean(UnitName(unit))
@@ -1902,7 +1940,7 @@ function WD:ToggleAlertName(name)
     WatchdogDB.alertNames[k] = (not WatchdogDB.alertNames[k]) or nil
 end
 local function CheckWatchAlert(unit)
-    if not unit or not UnitExists(unit) or UnitIsDead(unit) then return end
+    if not unit or not Flag(UnitExists, unit) or Flag(UnitIsDead, unit) then return end
     local t = WatchdogDB.alertNames
     if not t or not next(t) then return end
     local guid = Clean(UnitGUID(unit))
@@ -2004,6 +2042,7 @@ function WD:PrintStatus()
     local s = WD.stats
     print(string.format("  desde o login: msgs XP=%d slain=%d honra=%d dinheiro=%d | kills mob=%d pvp=%d | drops=%d",
         s.xpMsgs, s.slainMsgs, s.honorMsgs, s.moneyMsgs, s.mobKills, s.pvpKills, s.drops))
+    print(string.format("  nomes ocultos pelo jogo (dungeon/combate), ignorados: %d", s.secretNames or 0))
 end
 
 -- Diagnostico: liga o registro de taint (Logs/taint.log) em todo login, pois o jogo o desliga sozinho.
@@ -2119,6 +2158,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
     elseif event == "PLAYER_REGEN_DISABLED" then
         WD:MarkActive()
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if WD._rescan then WD._rescan = nil; pcall(WD.RescanSeen, WD) end
         if WD._cvarPending and WD.MaxNameplateRange then WD:MaxNameplateRange() end
         if WD._targetPending then WD:UpdateTargetMacro() end
     elseif event == "NAME_PLATE_UNIT_ADDED" then

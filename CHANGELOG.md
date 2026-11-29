@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.1
+
+### Corrigido (dungeons)
+- Dentro das dungeons o jogo devolve alguns dados como "valor secreto". O addon fazia testes diretos nesses valores (UnitExists, UnitIsPlayer, UnitCanAttack...), o que gerava erro bloqueado e abortava a leitura silenciosamente; por isso a Black list nao puxava os nomes dos mobs nem destacava as plaquinhas. Agora esses testes sao seguros: valor secreto vira "desconhecido" e o addon segue lendo o nome.
+- O teste de AFK da contagem de tempo era bloqueado a cada 2 segundos dentro da dungeon (aparecia no taint.log como "boolean test on a secret value ... Core.lua:1176"). Corrigido; em combate o tempo agora conta como grind mesmo se o jogo esconder o estado.
+- Nomes que o jogo esconde durante o combate sao relidos ao sair do combate (plaquinhas e alvo), para entrar em "vistos recentemente" e no destaque.
+
+### Novo (diagnostico)
+- /wd status mostra quantos nomes foram ocultados pelo jogo e ignorados desde o login.
+
 ## 2.0.0
 
 Primeira versao de release da linha 2.x. Reune tudo desde a 1.9.1 (ultima publicada).
