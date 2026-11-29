@@ -2934,7 +2934,7 @@ end
 ---------------------------------------------------------------------------
 local blFrame
 local function CreateBL()
-    local W, WMIN, HFULL, HMIN = 236, 168, 286, 24
+    local W, WMIN, HFULL, HMIN = 236, 168, 314, 24
     local SEEN_N, LIST_N, SEEN_H, LIST_H = 4, 6, 17, 20
     local f = CreateFrame("Frame", "WatchdogBL", UIParent, BT)
     f:SetSize(W, HFULL)
@@ -3083,6 +3083,66 @@ local function CreateBL()
         f.Refresh()
     end)
 
+    -- campo para digitar o nome (dentro de dungeons o jogo esconde o nome do alvo): Tab completa, Enter adiciona
+    local eb = CreateFrame("EditBox", nil, body, BT)
+    eb:SetHeight(20)
+    eb:SetPoint("BOTTOMLEFT", 10, 8); eb:SetPoint("BOTTOMRIGHT", -8, 8)
+    Flat(eb, C.tile, C.border, 1)
+    eb:SetFontObject(ChatFontNormal or GameFontHighlightSmall)
+    eb:SetAutoFocus(false); eb:SetMaxLetters(40)
+    eb:SetTextInsets(6, 6, 0, 0)
+    local ph = FS(eb, 11, C.mute, "LEFT"); ph:SetPoint("LEFT", 6, 0); ph:SetText(L.bl_type)
+    local sug = CreateFrame("Frame", nil, body, BT)
+    sug:SetFrameStrata("HIGH")
+    sug:SetPoint("BOTTOMLEFT", eb, "TOPLEFT", 0, 2); sug:SetPoint("BOTTOMRIGHT", eb, "TOPRIGHT", 0, 2)
+    Flat(sug, C.card, C.border, 0.98)
+    sug:Hide()
+    local SUG_N = 5
+    local sugRows = {}
+    for r = 1, SUG_N do
+        local b = CreateFrame("Button", nil, sug)
+        b:SetHeight(18)
+        b:SetPoint("BOTTOMLEFT", 2, 2 + (r - 1) * 18); b:SetPoint("BOTTOMRIGHT", -2, 2 + (r - 1) * 18)
+        b.text = FS(b, 12, C.text, "LEFT"); b.text:SetPoint("LEFT", 4, 0)
+        b.hl = b:CreateTexture(nil, "BACKGROUND"); b.hl:SetAllPoints(); b.hl:SetColorTexture(1, 1, 1, 0.08); b.hl:Hide()
+        b:SetScript("OnEnter", function(self) self.hl:Show() end)
+        b:SetScript("OnLeave", function(self) self.hl:Hide() end)
+        b:SetScript("OnClick", function(self)
+            if self.name then eb:SetText(self.name); eb:SetCursorPosition(#self.name); eb:SetFocus() end
+        end)
+        b:Hide()
+        sugRows[r] = b
+    end
+    local function UpdateSug()
+        local txt = eb:GetText() or ""
+        ph:SetShown(txt == "" and not eb:HasFocus())
+        local m = eb:HasFocus() and WD:KnownMatches(f.kind, txt, SUG_N) or {}
+        for r = 1, SUG_N do
+            local nm = m[r]
+            local b = sugRows[r]
+            if nm then b.name = nm; b.text:SetText(nm); b:Show() else b.name = nil; b:Hide() end
+        end
+        if #m > 0 then sug:SetHeight(#m * 18 + 4); sug:Show() else sug:Hide() end
+    end
+    eb:SetScript("OnTextChanged", UpdateSug)
+    eb:SetScript("OnEditFocusGained", UpdateSug)
+    eb:SetScript("OnEditFocusLost", function() if C_Timer and C_Timer.After then C_Timer.After(0.15, UpdateSug) else UpdateSug() end end)
+    eb:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+    eb:SetScript("OnTabPressed", function(self)
+        local m = WD:KnownMatches(f.kind, self:GetText(), 1)
+        if m[1] then self:SetText(m[1]); self:SetCursorPosition(#m[1]) end
+    end)
+    eb:SetScript("OnEnterPressed", function(self)
+        local txt = (self:GetText() or ""):match("^%s*(.-)%s*$")
+        if txt ~= "" and WD:AddWatch(txt, f.kind) then
+            WD:LearnName(txt, f.kind)
+            self:SetText("")
+            f.offset = 0
+        end
+        self:ClearFocus()
+        f.Refresh(); f.Save()
+    end)
+
     local function Tab(b, on, col)
         b.active = on
         if on then
@@ -3158,7 +3218,13 @@ local function CreateBL()
             WD:AddWatch(kind == "pvp" and full or short, kind)
             f.kind = kind; f.offset = 0
         end)
-        if not ok then print("|cff7ec8ffWatchdog:|r " .. L.bl_no_target) end
+        if not ok then
+            local ok2, ex = pcall(UnitExists, "target")
+            local ok3, none = pcall(function() return ex == false end)
+            local hidden = not (ok2 and ok3 and none)
+            print("|cff7ec8ffWatchdog:|r " .. (hidden and L.bl_hidden or L.bl_no_target))
+            if hidden then eb:SetFocus() end
+        end
         f.Refresh(); f.Save()
     end)
     macroBtn:SetScript("OnClick", function()

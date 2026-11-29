@@ -4,7 +4,7 @@
 local ADDON, WD = ...
 local function GetItemInfo(...) local f = _G.GetItemInfo or (C_Item and C_Item.GetItemInfo); if f then return f(...) end end
 local L = WD.L
-WD.version = "2.0.1"
+WD.version = "2.0.2"
 WD.debug = false
 WD.failed = {}
 WD.stats = { mobKills = 0, pvpKills = 0, pvpDeaths = 0, xpMsgs = 0, slainMsgs = 0, honorMsgs = 0, drops = 0, moneyMsgs = 0 }
@@ -1869,6 +1869,48 @@ end
 
 -- Nomes vistos por ultimo (inimigos mirados / sob o mouse / em plaquinhas) para escolher na Black list.
 local SEEN_MAX = 15
+-- Banco de nomes ja vistos (para autocompletar o campo de digitar da Black list; dentro de dungeons o jogo esconde os nomes)
+local KNOWN_MAX = 2000
+function WD:LearnName(name, kind)
+    if type(name) ~= "string" or name == "" then return end
+    local k = (kind == "pvp") and "pvp" or "pve"
+    WatchdogDB.known = WatchdogDB.known or {}
+    local t = WatchdogDB.known[k]
+    if not t then t = {}; WatchdogDB.known[k] = t end
+    local key = name:lower()
+    if t[key] then return end
+    WatchdogDB.knownN = WatchdogDB.knownN or {}
+    local n = WatchdogDB.knownN[k] or 0
+    if n >= KNOWN_MAX then return end
+    t[key] = name
+    WatchdogDB.knownN[k] = n + 1
+end
+
+-- Sugestoes para o texto digitado: nomes que comecam com ele primeiro, depois que o contem; exclui os que ja estao na lista
+function WD:KnownMatches(kind, text, max)
+    local k = (kind == "pvp") and "pvp" or "pve"
+    local q = (TrimName(text or "")):lower()
+    local out = {}
+    if #q < 2 then return out end
+    local pool = {}
+    local t = WatchdogDB.known and WatchdogDB.known[k]
+    if t then for key, nm in pairs(t) do pool[key] = nm end end
+    for _, nm in ipairs(WD:SeenList(k)) do pool[nm:lower()] = nm end
+    local starts, has = {}, {}
+    for key, nm in pairs(pool) do
+        local plain = key:gsub("%-", " ")
+        local shown = (k == "pvp") and nm:gsub("%-", " ") or nm
+        if not WD:IsWatched(nm, k) then
+            if plain:sub(1, #q) == q then starts[#starts + 1] = shown
+            elseif plain:find(q, 1, true) then has[#has + 1] = shown end
+        end
+    end
+    table.sort(starts); table.sort(has)
+    for _, v in ipairs(starts) do if #out < max then out[#out + 1] = v end end
+    for _, v in ipairs(has) do if #out < max then out[#out + 1] = v end end
+    return out
+end
+
 function WD:RememberSeen(unit)
     pcall(function()
         if not unit or Tri(UnitExists, unit) == false or Tri(UnitIsUnit, unit, "player") == true then return end
@@ -1878,6 +1920,7 @@ function WD:RememberSeen(unit)
         local kind = (Tri(UnitIsPlayer, unit) == true) and "pvp" or "pve"
         if kind == "pve" and Tri(UnitPlayerControlled, unit) == true then return end
         local name = (kind == "pvp") and full or short      -- PvP guarda "Nome-Reino" quando e de outro reino
+        WD:LearnName(name, kind)
         WatchdogDB.seen = WatchdogDB.seen or {}
         local l = WatchdogDB.seen[kind]
         if not l then l = {}; WatchdogDB.seen[kind] = l end

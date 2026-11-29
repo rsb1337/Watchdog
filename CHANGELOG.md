@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.2
+
+### Novo
+- Black list compacta (/wd bl): campo para digitar o nome no rodape. Dentro de dungeons o jogo esconde o nome dos mobs (valor secreto, nenhum addon consegue ler), entao o "+ Alvo" e os "vistos recentemente" nao funcionam la. Agora voce le o nome na barra do alvo, digita no campo e aperta Enter (entra na lista com A+ e +M como os outros). Tab completa a sugestao; clique numa sugestao tambem preenche. Escape limpa.
+- Autocompletar: o addon guarda os nomes que ja viu (ate 2000 por aba) e sugere enquanto voce digita, entao mobs que voce ja cruzou fora da instancia aparecem direto.
+- Se o "+ Alvo" encontra um alvo com nome oculto, avisa e ja coloca o cursor no campo de digitar.
+
 ## 2.0.1
 
 ### Corrigido (dungeons)

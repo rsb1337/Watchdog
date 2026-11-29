@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Watchdog
 ## Author: rsb
-## Version: 2.0.1
+## Version: 2.0.2
 ## Notes: Tracks PvE/PvP kills, per-mob drops, gold/hour and XP/hour, with inventory, Auction House scan and history, loot window and a Black list (nameplate highlight, alerts and target macro). EN and PT-BR.
 ## Notes-ptBR: Rastreia kills PvE/PvP, drops por mob, ouro/hora e XP/hora, com inventário, scan e histórico da Casa de Leilões, janela de loot e Black list (destaque na nameplate, alertas e macro de alvo). EN e PT-BR.
 ## SavedVariables: WatchdogDB
