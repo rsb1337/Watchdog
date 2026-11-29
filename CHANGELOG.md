@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.3
+
+### Ajuste
+- Black list compacta: o texto do campo de digitar nome ficou so "type a name" (antes cortava na janela).
+
 ## 2.0.2
 
 ### Novo
